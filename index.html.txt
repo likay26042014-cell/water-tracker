@@ -1,0 +1,1303 @@
+index.html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Трекер воды</title>
+    <style>
+        /* Базовый сброс и системный шрифт (работает без интернета и VPN) */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --sky-50: #f0f9ff;
+            --sky-100: #e0f2fe;
+            --sky-200: #bae6fd;
+            --sky-400: #38bdf8;
+            --sky-500: #0ea5e9;
+            --sky-600: #0284c7;
+            --sky-700: #0369a1;
+            --sky-800: #075985;
+            --sky-900: #0c4a6e;
+            --cyan-500: #06b6d4;
+            --slate-50: #f8fafc;
+            --slate-100: #f1f5f9;
+            --slate-200: #e2e8f0;
+            --slate-400: #94a3b8;
+            --slate-500: #64748b;
+            --slate-600: #475569;
+            --slate-700: #334155;
+            --slate-800: #1e293b;
+            --slate-900: #0f172a;
+            --rose-50: #fff1f2;
+            --rose-200: #fecdd3;
+            --rose-500: #f43f5e;
+            --rose-600: #e11d48;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #f8fafc 100%);
+            color: var(--slate-800);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            -webkit-font-smoothing: antialiased;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button, input {
+            font-family: inherit;
+        }
+
+        /* Canvas для мини-салюта */
+        #confettiCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        /* Основная карточка */
+        .app-card {
+            width: 100%;
+            max-width: 448px;
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(12, 74, 110, 0.1), 0 8px 10px -6px rgba(12, 74, 110, 0.08);
+            border: 1px solid #fff;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* Шапка */
+        .app-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 12px;
+            background: var(--sky-100);
+            color: var(--sky-600);
+            font-size: 18px;
+        }
+
+        .app-title {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--slate-900);
+        }
+
+        .date-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--slate-400);
+            margin-top: 4px;
+            text-transform: capitalize;
+        }
+
+        .goal-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: none;
+            background: var(--slate-100);
+            color: var(--slate-600);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .goal-btn:hover {
+            background: var(--sky-50);
+            color: var(--sky-700);
+        }
+        .goal-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* Счётчик */
+        .counter-section {
+            text-align: center;
+        }
+
+        .counter-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        #currentAmount {
+            font-size: 40px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: var(--slate-900);
+            line-height: 1;
+        }
+
+        .counter-goal {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--slate-400);
+        }
+
+        .status-pill {
+            margin-top: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            background: var(--sky-50);
+            color: var(--sky-700);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        #statusText {
+            color: rgba(2, 132, 199, 0.8);
+            font-weight: 500;
+        }
+
+        /* Стакан с водой */
+        .glass-section {
+            display: flex;
+            justify-content: center;
+            padding: 8px 0;
+        }
+
+        .glass-outer {
+            position: relative;
+            width: 176px;
+            height: 240px;
+            border-radius: 16px 16px 40px 40px;
+            border: 4px solid rgba(186, 230, 253, 0.9);
+            background: rgba(240, 249, 255, 0.7);
+            box-shadow: inset 0 2px 6px rgba(12, 74, 110, 0.08);
+            overflow: hidden;
+            transform: translateZ(0);
+        }
+
+        .glass-marks {
+            position: absolute;
+            top: 24px;
+            bottom: 24px;
+            left: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .mark-lg {
+            width: 16px;
+            height: 2px;
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+
+        .mark-sm {
+            width: 10px;
+            height: 2px;
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+
+        .glass-shine {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            bottom: 24px;
+            width: 12px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.35);
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .water-level {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            transition: height 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 1;
+        }
+
+        .wave {
+            position: absolute;
+            top: -14px;
+            left: -50%;
+            width: 200%;
+            height: 24px;
+            background-repeat: repeat-x;
+            background-size: 50% 100%;
+            pointer-events: none;
+        }
+
+        .wave-front {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 28' preserveAspectRatio='none'%3E%3Cpath d='M0,14 C30,28 30,0 60,14 C90,28 90,0 120,14 L120,28 L0,28 Z' fill='%2338bdf8'/%3E%3C/svg%3E");
+            animation: waveMove 3.2s linear infinite;
+            opacity: 0.95;
+        }
+
+        .wave-back {
+            top: -16px;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 28' preserveAspectRatio='none'%3E%3Cpath d='M0,14 C30,0 30,28 60,14 C90,0 90,28 120,14 L120,28 L0,28 Z' fill='%237dd3fc'/%3E%3C/svg%3E");
+            animation: waveMoveReverse 4.5s linear infinite;
+            opacity: 0.7;
+        }
+
+        @keyframes waveMove {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(50%); }
+        }
+
+        @keyframes waveMoveReverse {
+            0% { transform: translateX(50%); }
+            100% { transform: translateX(0); }
+        }
+
+        .bubble {
+            position: absolute;
+            bottom: -10px;
+            background: rgba(255, 255, 255, 0.35);
+            border-radius: 50%;
+            animation: rise 4s infinite ease-in;
+        }
+
+        .bubble-1 { width: 8px; height: 8px; left: 22%; animation-delay: 0s; }
+        .bubble-2 { width: 6px; height: 6px; left: 55%; animation-delay: 1.4s; }
+        .bubble-3 { width: 10px; height: 10px; left: 78%; animation-delay: 2.3s; }
+
+        @keyframes rise {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            20% { opacity: 0.8; }
+            100% { transform: translateY(-200px) scale(0.5); opacity: 0; }
+        }
+
+        .glass-percent-wrap {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        #glassPercent {
+            font-size: 30px;
+            font-weight: 800;
+            color: rgba(12, 74, 110, 0.8);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+            transition: color 0.3s ease;
+        }
+
+        #glassPercent.on-water {
+            color: #ffffff;
+        }
+
+        /* Кнопки быстрого добавления */
+        .add-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        .add-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 14px 8px;
+            border-radius: 16px;
+            border: 1px solid rgba(186, 230, 253, 0.7);
+            background: var(--sky-50);
+            color: var(--sky-800);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            cursor: pointer;
+        }
+
+        .add-btn:hover {
+            background: var(--sky-100);
+        }
+
+        .add-btn.primary {
+            background: var(--sky-500);
+            border-color: var(--sky-500);
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
+        }
+
+        .add-btn.primary:hover {
+            background: var(--sky-600);
+        }
+
+        .add-btn-val {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .add-btn-sub {
+            font-size: 11px;
+            font-weight: 500;
+            margin-top: 2px;
+            color: rgba(2, 132, 199, 0.8);
+        }
+
+        .add-btn.primary .add-btn-sub {
+            color: var(--sky-100);
+        }
+
+        /* Отмена и сброс */
+        .actions-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 4px;
+        }
+
+        .undo-btn {
+            flex: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-radius: 12px;
+            border: none;
+            background: var(--slate-100);
+            color: var(--slate-700);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .undo-btn:hover:not(:disabled) {
+            background: var(--slate-200);
+        }
+
+        .reset-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid var(--slate-200);
+            background: #ffffff;
+            color: var(--slate-500);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .reset-btn:hover:not(:disabled) {
+            background: var(--rose-50);
+            border-color: var(--rose-200);
+            color: var(--rose-600);
+        }
+
+        .undo-btn svg, .reset-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        /* Пружинистый отклик */
+        .btn-press {
+            transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+        .btn-press:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+
+        /* История */
+        .history-section {
+            border-top: 1px solid var(--slate-100);
+            padding-top: 16px;
+        }
+
+        .history-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .history-title {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--slate-400);
+        }
+
+        #historyCount {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--slate-400);
+        }
+
+        #historyList {
+            list-style: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            max-height: 96px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .history-empty {
+            font-size: 12px;
+            color: var(--slate-400);
+            font-style: italic;
+        }
+
+        .history-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 8px;
+            background: var(--sky-50);
+            color: var(--sky-800);
+            font-size: 12px;
+            font-weight: 500;
+            border: 1px solid var(--sky-100);
+        }
+
+        .history-chip strong {
+            font-weight: 700;
+        }
+
+        .history-chip span {
+            color: rgba(14, 165, 233, 0.8);
+        }
+
+        /* Модальные окна */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(15, 23, 42, 0.35);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 320px;
+            background: #ffffff;
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            padding: 24px;
+            border: 1px solid var(--slate-100);
+        }
+
+        .modal-card.center {
+            text-align: center;
+        }
+
+        .modal-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--slate-900);
+        }
+
+        .modal-desc {
+            font-size: 12px;
+            color: var(--slate-500);
+            margin-top: 6px;
+            line-height: 1.4;
+        }
+
+        .goal-form {
+            margin-top: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        #goalInput {
+            width: 100%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            border: 1px solid var(--slate-200);
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--slate-900);
+            text-align: center;
+            outline: none;
+        }
+
+        #goalInput:focus {
+            border-color: var(--sky-500);
+            box-shadow: 0 0 0 3px var(--sky-200);
+        }
+
+        .error-text {
+            font-size: 12px;
+            color: var(--rose-500);
+            margin-top: 6px;
+            text-align: center;
+            display: none;
+        }
+
+        .error-text.show {
+            display: block;
+        }
+
+        .preset-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .preset-goal {
+            padding: 6px 8px;
+            border-radius: 8px;
+            border: none;
+            background: var(--slate-100);
+            color: var(--slate-600);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .preset-goal:hover {
+            background: var(--sky-100);
+            color: var(--sky-700);
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 8px;
+            padding-top: 4px;
+        }
+
+        .btn-cancel {
+            flex: 1;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: none;
+            background: var(--slate-100);
+            color: var(--slate-600);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-cancel:hover {
+            background: var(--slate-200);
+        }
+
+        .btn-save {
+            flex: 1;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: none;
+            background: var(--sky-500);
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-save:hover {
+            background: var(--sky-600);
+        }
+
+        .btn-danger {
+            flex: 1;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: none;
+            background: var(--rose-500);
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-danger:hover {
+            background: var(--rose-600);
+        }
+
+        .trash-icon-box {
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            background: var(--rose-50);
+            color: var(--rose-500);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 12px;
+            font-size: 24px;
+        }
+
+        /* Плашка «Молодец!» */
+        @keyframes congratsPop {
+            0% { transform: translate(-50%, -18px) scale(0.85); opacity: 0; }
+            15% { transform: translate(-50%, 0) scale(1.04); opacity: 1; }
+            25% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            85% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -12px) scale(0.95); opacity: 0; }
+        }
+
+        .congrats-toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translate(-50%, -18px) scale(0.85);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 70;
+        }
+
+        .congrats-toast.show {
+            animation: congratsPop 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .congrats-inner {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 20px;
+            border-radius: 16px;
+            background: linear-gradient(90deg, var(--sky-500), var(--cyan-500));
+            color: #ffffff;
+            box-shadow: 0 12px 24px rgba(14, 165, 233, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .congrats-emoji { font-size: 20px; line-height: 1; }
+        .congrats-title { font-size: 16px; font-weight: 800; }
+        .congrats-sub { font-size: 12px; font-weight: 600; color: var(--sky-100); display: none; }
+
+        /* Подбадривания сбоку */
+        @keyframes cheerSlide {
+            0% { transform: translateX(28px) scale(0.92); opacity: 0; }
+            15% { transform: translateX(0) scale(1); opacity: 1; }
+            80% { transform: translateX(0) scale(1); opacity: 1; }
+            100% { transform: translateX(20px) scale(0.95); opacity: 0; }
+        }
+
+        .cheer-toast {
+            position: fixed;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 55;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: flex-end;
+            max-width: 220px;
+        }
+
+        .cheer-bubble {
+            animation: cheerSlide 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            padding: 8px 14px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.95);
+            color: var(--sky-700);
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 10px 20px rgba(12, 74, 110, 0.1);
+            border: 1px solid var(--sky-100);
+        }
+
+        /* Адаптив для экранов пошире */
+        @media (min-width: 640px) {
+            body { padding: 24px; }
+            .app-card { padding: 28px; }
+            #currentAmount { font-size: 48px; }
+            .counter-goal { font-size: 20px; }
+            .glass-outer { width: 192px; height: 256px; }
+            .add-btn-val { font-size: 18px; }
+            .congrats-title { font-size: 18px; }
+            .congrats-sub { display: inline; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="confettiCanvas"></canvas>
+
+    <div id="cheerContainer" class="cheer-toast" aria-live="polite"></div>
+
+    <div id="congratsToast" class="congrats-toast">
+        <div class="congrats-inner">
+            <span class="congrats-emoji">🎉</span>
+            <span class="congrats-title">Молодец!</span>
+            <span class="congrats-sub">Цель на день выполнена</span>
+        </div>
+    </div>
+
+    <main class="app-card">
+        <header class="app-header">
+            <div>
+                <div class="brand-row">
+                    <span class="brand-icon">💧</span>
+                    <h1 class="app-title">Трекер воды</h1>
+                </div>
+                <p id="currentDateLabel" class="date-label">Сегодня</p>
+            </div>
+            <button id="openGoalBtn" type="button" class="goal-btn btn-press" aria-label="Настроить дневную цель">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                </svg>
+                Цель
+            </button>
+        </header>
+
+        <section class="counter-section">
+            <div class="counter-row">
+                <span id="currentAmount">0</span>
+                <span class="counter-goal">/ <span id="goalAmount">2000</span> мл</span>
+            </div>
+            <div class="status-pill">
+                <span id="percentLabel">0%</span>
+                <span id="statusText">· Начнём день со стакана воды</span>
+            </div>
+        </section>
+
+        <section class="glass-section">
+            <div class="glass-outer">
+                <div class="glass-marks">
+                    <span class="mark-lg"></span>
+                    <span class="mark-sm"></span>
+                    <span class="mark-lg"></span>
+                    <span class="mark-sm"></span>
+                </div>
+                <div class="glass-shine"></div>
+                <div id="waterLevel" class="water-level" style="height: 0%;">
+                    <div id="waveBack" class="wave wave-back"></div>
+                    <div id="waveFront" class="wave wave-front"></div>
+                    <div class="bubble bubble-1"></div>
+                    <div class="bubble bubble-2"></div>
+                    <div class="bubble bubble-3"></div>
+                </div>
+                <div class="glass-percent-wrap">
+                    <span id="glassPercent">0%</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="add-grid">
+            <button type="button" data-add="150" class="add-btn btn-press">
+                <span class="add-btn-val">+150</span>
+                <span class="add-btn-sub">мл</span>
+            </button>
+            <button type="button" data-add="200" class="add-btn primary btn-press">
+                <span class="add-btn-val">+200</span>
+                <span class="add-btn-sub">мл · стакан</span>
+            </button>
+            <button type="button" data-add="250" class="add-btn btn-press">
+                <span class="add-btn-val">+250</span>
+                <span class="add-btn-sub">мл · кружка</span>
+            </button>
+        </section>
+
+        <section class="actions-row">
+            <button id="undoBtn" type="button" class="undo-btn btn-press" disabled>
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4"></path>
+                </svg>
+                Отменить
+            </button>
+            <button id="openResetBtn" type="button" class="reset-btn btn-press" disabled>
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                Сбросить день
+            </button>
+        </section>
+
+        <section class="history-section">
+            <div class="history-header">
+                <h2 class="history-title">История за сегодня</h2>
+                <span id="historyCount">0 записей</span>
+            </div>
+            <ul id="historyList">
+                <li class="history-empty">Пока ничего не добавлено</li>
+            </ul>
+        </section>
+    </main>
+
+    <!-- Модальное окно: Настройка дневной цели -->
+    <div id="goalModal" class="modal-backdrop">
+        <div class="modal-card">
+            <h3 class="modal-title">Дневная цель</h3>
+            <p class="modal-desc">Укажите, сколько воды хотите выпивать за день (в мл).</p>
+            <form id="goalForm" class="goal-form">
+                <div>
+                    <input id="goalInput" type="number" min="250" max="5000" step="50" required placeholder="2000">
+                    <p id="goalError" class="error-text">Введите значение от 250 до 5 000 мл</p>
+                </div>
+                <div class="preset-grid">
+                    <button type="button" data-preset="1500" class="preset-goal">1500 мл</button>
+                    <button type="button" data-preset="2000" class="preset-goal">2000 мл</button>
+                    <button type="button" data-preset="2500" class="preset-goal">2500 мл</button>
+                </div>
+                <div class="modal-actions">
+                    <button id="cancelGoalBtn" type="button" class="btn-cancel btn-press">Отмена</button>
+                    <button type="submit" class="btn-save btn-press">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно: Подтверждение сброса дня -->
+    <div id="resetModal" class="modal-backdrop">
+        <div class="modal-card center">
+            <div class="trash-icon-box">🗑️</div>
+            <h3 class="modal-title">Сбросить день?</h3>
+            <p class="modal-desc">Текущий прогресс и вся история добавлений за сегодня будут очищены.</p>
+            <div class="modal-actions" style="margin-top: 20px;">
+                <button id="cancelResetBtn" type="button" class="btn-cancel btn-press">Отмена</button>
+                <button id="confirmResetBtn" type="button" class="btn-danger btn-press">Сбросить</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'water_tracker_state_v1';
+
+        function getTodayKey() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function getFormattedDate() {
+            try {
+                return new Date().toLocaleDateString('ru-RU', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long'
+                });
+            } catch (e) {
+                return 'Сегодня';
+            }
+        }
+
+        function getCurrentTime() {
+            const now = new Date();
+            return now.toLocaleTimeString('ru-RU', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        let state = {
+            date: getTodayKey(),
+            goal: 2000,
+            history: []
+        };
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                const today = getTodayKey();
+
+                if (typeof parsed.goal === 'number' && parsed.goal >= 250 && parsed.goal <= 5000) {
+                    state.goal = parsed.goal;
+                }
+                if (parsed.date === today && Array.isArray(parsed.history)) {
+                    state.history = parsed.history;
+                } else {
+                    state.history = [];
+                }
+                state.date = today;
+                saveState();
+            } catch (error) {
+                console.warn('Не удалось загрузить данные:', error);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (error) {
+                console.warn('Не удалось сохранить данные:', error);
+            }
+        }
+
+        function getTotalAmount() {
+            return state.history.reduce((sum, item) => sum + item.amount, 0);
+        }
+
+        function pluralRecords(count) {
+            const mod10 = count % 10;
+            const mod100 = count % 100;
+            if (mod10 === 1 && mod100 !== 11) return `${count} запись`;
+            if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} записи`;
+            return `${count} записей`;
+        }
+
+        const currentDateLabel = document.getElementById('currentDateLabel');
+        const currentAmountEl = document.getElementById('currentAmount');
+        const goalAmountEl = document.getElementById('goalAmount');
+        const percentLabelEl = document.getElementById('percentLabel');
+        const glassPercentEl = document.getElementById('glassPercent');
+        const statusTextEl = document.getElementById('statusText');
+        const waterLevelEl = document.getElementById('waterLevel');
+        const waveFrontEl = document.getElementById('waveFront');
+        const waveBackEl = document.getElementById('waveBack');
+        const undoBtn = document.getElementById('undoBtn');
+        const openResetBtn = document.getElementById('openResetBtn');
+        const historyListEl = document.getElementById('historyList');
+        const historyCountEl = document.getElementById('historyCount');
+
+        const goalModal = document.getElementById('goalModal');
+        const goalForm = document.getElementById('goalForm');
+        const goalInput = document.getElementById('goalInput');
+        const goalError = document.getElementById('goalError');
+        const openGoalBtn = document.getElementById('openGoalBtn');
+        const cancelGoalBtn = document.getElementById('cancelGoalBtn');
+
+        const resetModal = document.getElementById('resetModal');
+        const cancelResetBtn = document.getElementById('cancelResetBtn');
+        const confirmResetBtn = document.getElementById('confirmResetBtn');
+
+        const confettiCanvas = document.getElementById('confettiCanvas');
+        const congratsToast = document.getElementById('congratsToast');
+        const cheerContainer = document.getElementById('cheerContainer');
+        let confettiAnimationId = null;
+
+        const CHEER_MESSAGES = [
+            'Отличный глоток! 💧',
+            'Так держать!',
+            'Организм скажет спасибо 😊',
+            'Свежесть и бодрость!',
+            'Хороший темп!',
+            'Плюс к энергии ⚡',
+            'Ещё один шаг к цели!',
+            'Умница, не забываешь пить!',
+            'Вода — сила! 🌊',
+            'Супер привычка!'
+        ];
+
+        function showCheerMessage() {
+            if (!cheerContainer) return;
+            const message = CHEER_MESSAGES[Math.floor(Math.random() * CHEER_MESSAGES.length)];
+            const bubble = document.createElement('div');
+            bubble.className = 'cheer-bubble';
+            bubble.textContent = message;
+
+            while (cheerContainer.children.length >= 3) {
+                cheerContainer.removeChild(cheerContainer.firstChild);
+            }
+            cheerContainer.appendChild(bubble);
+
+            setTimeout(() => {
+                if (bubble.parentNode) {
+                    bubble.parentNode.removeChild(bubble);
+                }
+            }, 2650);
+        }
+
+        function showCongratsToast() {
+            congratsToast.classList.remove('show');
+            void congratsToast.offsetWidth;
+            congratsToast.classList.add('show');
+        }
+
+        function launchConfetti() {
+            if (!confettiCanvas) return;
+            const ctx = confettiCanvas.getContext('2d');
+            if (!ctx) return;
+
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            confettiCanvas.width = width;
+            confettiCanvas.height = height;
+
+            if (confettiAnimationId) {
+                cancelAnimationFrame(confettiAnimationId);
+                confettiAnimationId = null;
+            }
+
+            const colors = ['#38bdf8', '#0ea5e9', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
+            const particles = [];
+            const origins = [
+                { x: width * 0.28, y: height * 0.35 },
+                { x: width * 0.5, y: height * 0.28 },
+                { x: width * 0.72, y: height * 0.35 }
+            ];
+
+            origins.forEach((origin) => {
+                for (let i = 0; i < 42; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 2.5 + Math.random() * 6.5;
+                    particles.push({
+                        x: origin.x,
+                        y: origin.y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 2.5,
+                        size: 5 + Math.random() * 5,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        rotation: Math.random() * 360,
+                        rotationSpeed: (Math.random() - 0.5) * 10,
+                        gravity: 0.14 + Math.random() * 0.06,
+                        opacity: 1,
+                        shape: Math.random() > 0.35 ? 'rect' : 'circle'
+                    });
+                }
+            });
+
+            const duration = 3500;
+            const startTime = performance.now();
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+                particles.forEach((p) => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += p.gravity;
+                    p.vx *= 0.99;
+                    p.rotation += p.rotationSpeed;
+
+                    if (elapsed > duration * 0.65) {
+                        p.opacity = Math.max(0, 1 - (elapsed - duration * 0.65) / (duration * 0.35));
+                    }
+
+                    ctx.save();
+                    ctx.globalAlpha = p.opacity;
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+
+                    if (p.shape === 'rect') {
+                        ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+                    } else {
+                        ctx.beginPath();
+                        ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                });
+
+                if (elapsed < duration) {
+                    confettiAnimationId = requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+                    confettiAnimationId = null;
+                }
+            }
+
+            confettiAnimationId = requestAnimationFrame(animate);
+        }
+
+        function render() {
+            const total = getTotalAmount();
+            const rawPercent = state.goal > 0 ? Math.round((total / state.goal) * 100) : 0;
+            const visualHeight = Math.min(100, Math.max(0, rawPercent));
+
+            currentDateLabel.textContent = getFormattedDate();
+            currentAmountEl.textContent = total.toLocaleString('ru-RU');
+            goalAmountEl.textContent = state.goal.toLocaleString('ru-RU');
+            percentLabelEl.textContent = `${rawPercent}%`;
+            glassPercentEl.textContent = `${rawPercent}%`;
+
+            waterLevelEl.style.height = `${visualHeight}%`;
+
+            const showWaves = visualHeight > 0 && visualHeight < 100;
+            waveFrontEl.style.opacity = showWaves ? '0.95' : '0';
+            waveBackEl.style.opacity = showWaves ? '0.7' : '0';
+
+            if (visualHeight >= 52) {
+                glassPercentEl.classList.add('on-water');
+            } else {
+                glassPercentEl.classList.remove('on-water');
+            }
+
+            if (rawPercent === 0) {
+                statusTextEl.textContent = '· Начнём день со стакана воды';
+            } else if (rawPercent < 50) {
+                statusTextEl.textContent = '· Хорошее начало!';
+            } else if (rawPercent < 100) {
+                statusTextEl.textContent = '· Больше половины пройдено';
+            } else {
+                statusTextEl.textContent = '· Цель на день достигнута!';
+            }
+
+            const hasHistory = state.history.length > 0;
+            undoBtn.disabled = !hasHistory;
+            openResetBtn.disabled = !hasHistory;
+
+            historyCountEl.textContent = pluralRecords(state.history.length);
+            historyListEl.innerHTML = '';
+
+            if (!hasHistory) {
+                const empty = document.createElement('li');
+                empty.className = 'history-empty';
+                empty.textContent = 'Пока ничего не добавлено';
+                historyListEl.appendChild(empty);
+            } else {
+                [...state.history].reverse().forEach((entry) => {
+                    const li = document.createElement('li');
+                    li.className = 'history-chip';
+                    li.innerHTML = `<strong>+${entry.amount} мл</strong><span>${entry.time}</span>`;
+                    historyListEl.appendChild(li);
+                });
+            }
+        }
+
+        function addWater(amount) {
+            const today = getTodayKey();
+            if (state.date !== today) {
+                state.date = today;
+                state.history = [];
+            }
+
+            const prevTotal = getTotalAmount();
+            state.history.push({
+                amount: Number(amount),
+                time: getCurrentTime()
+            });
+            const newTotal = getTotalAmount();
+            saveState();
+            render();
+
+            showCheerMessage();
+
+            if (prevTotal < state.goal && newTotal >= state.goal) {
+                launchConfetti();
+                showCongratsToast();
+            }
+        }
+
+        function undoLast() {
+            if (state.history.length === 0) return;
+            state.history.pop();
+            saveState();
+            render();
+        }
+
+        function resetDay() {
+            state.history = [];
+            saveState();
+            render();
+        }
+
+        function openGoalModal() {
+            goalInput.value = state.goal;
+            goalError.classList.remove('show');
+            goalModal.classList.add('open');
+            goalInput.focus();
+            goalInput.select();
+        }
+
+        function closeGoalModal() {
+            goalModal.classList.remove('open');
+        }
+
+        function openResetModal() {
+            resetModal.classList.add('open');
+        }
+
+        function closeResetModal() {
+            resetModal.classList.remove('open');
+        }
+
+        document.querySelectorAll('.add-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                addWater(btn.getAttribute('data-add'));
+            });
+        });
+
+        undoBtn.addEventListener('click', undoLast);
+
+        openGoalBtn.addEventListener('click', openGoalModal);
+        cancelGoalBtn.addEventListener('click', closeGoalModal);
+        goalModal.addEventListener('click', (e) => {
+            if (e.target === goalModal) closeGoalModal();
+        });
+
+        document.querySelectorAll('.preset-goal').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                goalInput.value = btn.getAttribute('data-preset');
+                goalError.classList.remove('show');
+            });
+        });
+
+        goalForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newGoal = Number(goalInput.value);
+            if (!Number.isFinite(newGoal) || newGoal < 250 || newGoal > 5000) {
+                goalError.classList.add('show');
+                return;
+            }
+            state.goal = Math.round(newGoal);
+            saveState();
+            render();
+            closeGoalModal();
+        });
+
+        openResetBtn.addEventListener('click', openResetModal);
+        cancelResetBtn.addEventListener('click', closeResetModal);
+        confirmResetBtn.addEventListener('click', () => {
+            resetDay();
+            closeResetModal();
+        });
+        resetModal.addEventListener('click', (e) => {
+            if (e.target === resetModal) closeResetModal();
+        });
+
+        loadState();
+        render();
+    </script>
+</body>
+</html>
